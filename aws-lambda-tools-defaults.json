@@ -1,0 +1,12 @@
+{
+  "profile": "default",
+  "region": "us-east-1",
+  "configuration": "Release",
+  "function-architecture": "arm64",
+  "function-runtime": "dotnet10",
+  "function-memory-size": 512,
+  "function-timeout": 30,
+  "function-handler": "McpComplianceServer",
+  "function-name": "McpComplianceServer",
+  "function-role": "arn:aws:iam::019025076504:role/service-role/ClientOnboardingLambda-role-pofo17ry"
+}
