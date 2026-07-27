@@ -305,11 +305,15 @@ public sealed class McpProtocolHandler(ComplianceToolService complianceTools, Mc
         return toolName switch
         {
             "verify_tenant_isolation" when tenant is not null =>
-                await complianceTools.VerifyTenantIsolationAsync(tenant, cancellationToken),
+                await complianceTools.VerifyTenantIsolationAsync(
+                    tenant,
+                    new TenantDataAccessAudit(tenant),
+                    cancellationToken),
             "hybrid_retrieve" =>
                 await complianceTools.HybridRetrieveAsync(
                     GetInt(arguments, "retrievedChunks"),
-                    GetDouble(arguments, "vectorMs"),
+                    ReadRetrievalTimings(arguments),
+                    new TenantDataAccessAudit(tenant ?? TenantRegistry.All[0]),
                     cancellationToken),
             "verify_kyc_status" when tenant is not null =>
                 await complianceTools.VerifyKycStatusAsync(tenant, cancellationToken),
@@ -323,7 +327,7 @@ public sealed class McpProtocolHandler(ComplianceToolService complianceTools, Mc
                 await complianceTools.AssembleDynamoDbContextAsync(
                     GetString(arguments, "partitionKey") ?? tenant?.PartitionKey ?? string.Empty,
                     GetInt(arguments, "retrievedChunks"),
-                    GetDouble(arguments, "vectorMs"),
+                    ReadRetrievalTimings(arguments),
                     cancellationToken),
             _ => throw new McpProtocolException(-32602, $"Unknown tool: {toolName}")
         };
@@ -402,6 +406,40 @@ public sealed class McpProtocolHandler(ComplianceToolService complianceTools, Mc
             JsonValue jsonValue when jsonValue.TryGetValue(out long l) => l,
             _ => double.TryParse(value.ToJsonString().Trim('"'), out var parsed) ? parsed : 0
         };
+    }
+
+    private static bool GetBool(JsonObject arguments, string key)
+    {
+        if (!arguments.TryGetPropertyValue(key, out var value) || value is null)
+        {
+            return false;
+        }
+
+        return value switch
+        {
+            JsonValue jsonValue when jsonValue.TryGetValue(out bool b) => b,
+            _ => bool.TryParse(value.ToJsonString().Trim('"'), out var parsed) && parsed
+        };
+    }
+
+    private static RetrievalTimings ReadRetrievalTimings(JsonObject arguments)
+    {
+        var vectorMs = GetDouble(arguments, "vectorMs");
+        var qdrantMs = GetDouble(arguments, "qdrantSearchMs");
+        if (qdrantMs == 0 && vectorMs > 0)
+        {
+            qdrantMs = vectorMs;
+        }
+
+        return new RetrievalTimings(
+            GetDouble(arguments, "embeddingMs"),
+            qdrantMs,
+            GetDouble(arguments, "dynamoDbAssemblyMs"),
+            GetDouble(arguments, "bm25Ms"),
+            GetDouble(arguments, "hybridRerankMs"),
+            GetDouble(arguments, "parentAssemblyMs"),
+            GetBool(arguments, "childChunksCached"),
+            GetInt(arguments, "contextPayloadBytes"));
     }
 
     private sealed class McpProtocolException(int code, string message) : Exception(message)
